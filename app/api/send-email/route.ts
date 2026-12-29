@@ -150,6 +150,101 @@ export async function POST(request: Request) {
         Blessings,
         The Freedom Baptist Mission Team
       `;
+    } else if (template === "event-registration-confirmation") {
+      const participantName = data?.participantName || "Participant";
+      const eventTitle = data?.eventTitle || "Event";
+      const eventLocation = data?.eventLocation || "Location TBA";
+      const amount = data?.amount || "0.00";
+      const currency = data?.currency || "KES";
+      const reference = data?.reference || "N/A";
+
+      htmlContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Event Registration Confirmed</title>
+          <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: linear-gradient(135deg, #0055b8, #3b82f6); color: white; padding: 30px; border-radius: 10px 10px 0 0; text-align: center; }
+            .content { background: #f8fafc; padding: 30px; border-radius: 0 0 10px 10px; }
+            .details { background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #0055b8; }
+            .detail-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #e5e7eb; }
+            .detail-label { font-weight: bold; color: #64748b; }
+            .detail-value { color: #1e293b; font-weight: 600; }
+            .footer { text-align: center; margin-top: 30px; padding-top: 20px; border-top: 2px solid #e5e7eb; color: #64748b; font-size: 12px; }
+            .button { display: inline-block; background: #0055b8; color: white; padding: 12px 30px; text-decoration: none; border-radius: 8px; margin: 20px 0; font-weight: bold; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>✅ Registration Confirmed</h1>
+            <p>Freedom Baptist Mission</p>
+          </div>
+          <div class="content">
+            <p>Dear ${participantName},</p>
+            <p>Thank you for registering for <strong>${eventTitle}</strong>. Your payment has been received and your registration is confirmed.</p>
+
+            <div class="details">
+              <h2 style="margin-top: 0; color: #0055b8;">Registration Details</h2>
+              <div class="detail-row">
+                <span class="detail-label">Event:</span>
+                <span class="detail-value">${eventTitle}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Location:</span>
+                <span class="detail-value">${eventLocation}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Amount:</span>
+                <span class="detail-value">${currency} ${amount}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Reference:</span>
+                <span class="detail-value">${reference}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Status:</span>
+                <span class="detail-value" style="color: #10b981;">✓ Payment Successful</span>
+              </div>
+            </div>
+
+            <p>Please save this confirmation for your records. We look forward to seeing you at the event.</p>
+
+            <p>If you have any questions, please contact us at <a href="mailto:kenyafbmission@gmail.com">kenyafbmission@gmail.com</a>.</p>
+
+            <p style="margin-top: 30px;">Blessings,<br><strong>The Freedom Baptist Mission Team</strong></p>
+          </div>
+          <div class="footer">
+            <p>© ${new Date().getFullYear()} Freedom Baptist Mission. All rights reserved.</p>
+            <p>This is an automated message. Please do not reply to this email.</p>
+          </div>
+        </body>
+        </html>
+      `;
+
+      textContent = `
+        Registration Confirmed - Freedom Baptist Mission
+
+        Dear ${participantName},
+
+        Thank you for registering for ${eventTitle}. Your payment has been received and your registration is confirmed.
+
+        Registration Details:
+        - Event: ${eventTitle}
+        - Location: ${eventLocation}
+        - Amount: ${currency} ${amount}
+        - Reference: ${reference}
+        - Status: Payment Successful
+
+        Please save this confirmation for your records. We look forward to seeing you at the event.
+
+        If you have any questions, please contact us at kenyafbmission@gmail.com.
+
+        Blessings,
+        The Freedom Baptist Mission Team
+      `;
     } else if (template === "contact-notification") {
       const messageText = data?.message || "No message provided";
       

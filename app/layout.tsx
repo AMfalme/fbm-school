@@ -3,7 +3,8 @@ import { Nunito } from "next/font/google";
 import "./globals.css";
 import WhatsAppButton from "./components/WhatsAppButton";
 import GlobalBanner from "./components/GlobalBanner";
-
+import EventAnnouncementBanner from "./components/EventAnnouncementBanner";
+import EventPromoModal from "./components/EventPromoModal";
 import { Analytics } from '@vercel/analytics/next';
 
 const nunito = Nunito({
@@ -29,7 +30,9 @@ export default function RootLayout({
     <html lang="en" className={`${nunito.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <GlobalBanner />
+        <EventAnnouncementBanner />
         {children}
+        <EventPromoModal />
         <Analytics />
         <WhatsAppButton />
       </body>

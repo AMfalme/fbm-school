@@ -1,4 +1,5 @@
 import { Timestamp } from "firebase/firestore";
+import type { EventPricing } from "./pricing";
 
 export interface EventImage {
   id: string;
@@ -14,6 +15,7 @@ export interface EventVideo {
   url: string;
   thumbnail?: string;
   provider: "youtube" | "vimeo" | "other";
+  source?: "upload" | "link";
   order: number;
 }
 
@@ -35,6 +37,7 @@ export interface EventRegistration {
   includes: string[];
   registrationUrl?: string;
   deadline?: Timestamp | null;
+  pricing?: EventPricing;
 }
 
 export interface Event {
@@ -75,6 +78,7 @@ export interface Event {
 }
 
 export type EventStatus = Event["status"];
+export type { EventPricing, PricingResolutionCategory } from "./pricing";
 
 const DEFAULT_EVENT_TIMEZONE = "Africa/Nairobi";
 const DEFAULT_EVENT_CURRENCY = "KES";
@@ -126,6 +130,11 @@ const normalizeVideo = (value: unknown, index: number, fallbackId: string): Even
     url: typeof video.url === "string" ? video.url : "",
     thumbnail: typeof video.thumbnail === "string" ? video.thumbnail : undefined,
     provider,
+    source:
+      typeof video.source === "string" &&
+      (video.source === "upload" || video.source === "link")
+        ? video.source
+        : undefined,
     order: typeof video.order === "number" && Number.isFinite(video.order) ? video.order : index,
   };
 };
@@ -175,6 +184,9 @@ const normalizeRegistration = (value: unknown): EventRegistration | undefined =>
       ? { registrationUrl: registration.registrationUrl }
       : {}),
     ...(deadline ? { deadline } : {}),
+    ...(registration.pricing && typeof registration.pricing === "object"
+      ? { pricing: registration.pricing }
+      : {}),
   };
 };
 
@@ -250,3 +262,20 @@ export const isPubliclyVisible = (event: Event): boolean =>
   (event.status === "published" ||
     event.status === "completed" ||
     event.status === "cancelled");
+
+export const isRegistrationOpen = (event: Event, now: Date = new Date()): boolean => {
+  const registration = event.registration;
+  if (!registration) return true;
+  if (event.status === "cancelled" || event.status === "completed") return false;
+  if (!registration.deadline) return true;
+  return registration.deadline.toMillis() > now.getTime();
+};
+
+export const isPromotableEvent = (event: Event, now: Date = new Date()): boolean => {
+  if (!isPubliclyVisible(event)) return false;
+  if (event.status !== "published") return false;
+  if (!event.startDate) return false;
+  if (event.startDate.toMillis() <= now.getTime()) return false;
+  if (event.endDate && event.endDate.toMillis() <= now.getTime()) return false;
+  return isRegistrationOpen(event, now);
+};

@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  ExternalLink,
   Mail,
   MapPin,
   Phone,
@@ -32,12 +33,17 @@ import Footer from "../../components/Footer";
 import { db } from "../../lib/firebase";
 import {
   eventFromData,
-  isPubliclyVisible,
+  isPromotableEvent,
   type Event,
   type EventImage,
-  type EventRegistration,
   type EventVideo,
 } from "../../lib/events";
+import {
+  formatPrice,
+  formatShortPrice,
+  categoryLabel,
+  getEventPricingSummary,
+} from "../../lib/pricing";
 
 type LoadState = "loading" | "ready" | "missing" | "private" | "error";
 
@@ -100,15 +106,6 @@ const formatTime = (time?: string): string => {
   return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 };
 
-const formatFee = (registration?: EventRegistration): string => {
-  if (!registration) return "Contact us";
-  if (registration.fee === 0) return "Free";
-  const amount = registration.fee.toLocaleString("en-US", {
-    maximumFractionDigits: 2,
-  });
-  return `${registration.currency} ${amount}`;
-};
-
 const splitDescription = (description: string): string[] =>
   description
     .split(/\n{2,}/)
@@ -145,6 +142,20 @@ const getVimeoId = (url: string): string | null => {
     return match?.[1] ?? null;
   } catch {
     return null;
+  }
+};
+
+const isDirectVideoUrl = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname.toLowerCase();
+    return (
+      (host.includes("cloudinary.com") && /\/video\//.test(pathname)) ||
+      /\.(mp4|webm|ogg|mov)(\?|#|$)/i.test(pathname)
+    );
+  } catch {
+    return false;
   }
 };
 
@@ -411,13 +422,26 @@ function Videos({ videos }: { videos: EventVideo[] }) {
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         {videos.map((video, index) => {
           const embed = getEmbedUrl(video);
+          const direct = video.source === "upload" || isDirectVideoUrl(video.url);
 
           return (
             <div
               key={video.id}
               className="overflow-hidden rounded-2xl bg-slate-50 ring-1 ring-slate-200"
             >
-              {embed ? (
+              {direct ? (
+                <div className="aspect-video">
+                  <video
+                    src={video.url}
+                    poster={video.thumbnail ?? undefined}
+                    title={video.title || `Event video ${index + 1}`}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full rounded-none bg-slate-900"
+                  />
+                </div>
+              ) : embed ? (
                 <div className="aspect-video">
                   <iframe
                     src={embed}
@@ -445,15 +469,21 @@ function Videos({ videos }: { videos: EventVideo[] }) {
                 {video.title && (
                   <h3 className="text-base font-black text-slate-900">{video.title}</h3>
                 )}
-                <a
-                  href={video.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-[#0055b8] hover:underline"
-                >
-                  Watch video
-                  <ArrowRight size={14} />
-                </a>
+                {direct ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Uploaded video &middot; {formatShortPrice(0)}
+                  </p>
+                ) : (
+                  <a
+                    href={video.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-[#0055b8] hover:underline"
+                  >
+                    Watch video
+                    <ArrowRight size={14} />
+                  </a>
+                )}
               </div>
             </div>
           );
@@ -471,6 +501,7 @@ function RegistrationCard({
   registrationOpen: boolean;
 }) {
   const registration = event.registration;
+  const pricingSummary = getEventPricingSummary(event);
 
   return (
     <div className="rounded-3xl bg-gradient-to-br from-[#003d7a] to-[#0055b8] p-6 text-white shadow-xl">
@@ -481,7 +512,22 @@ function RegistrationCard({
 
       {registration ? (
         <>
-          <p className="mt-4 text-3xl font-black">{formatFee(registration)}</p>
+          <div className="mt-4">
+            <p className="text-3xl font-black">{formatPrice(
+              pricingSummary?.amount ?? registration.fee,
+              pricingSummary?.currency ?? registration.currency,
+            )}</p>
+            {pricingSummary?.enabled && (
+              <p className="mt-1 text-xs text-blue-200 uppercase tracking-wider">
+                {categoryLabel(pricingSummary.category)} price
+              </p>
+            )}
+            {!pricingSummary?.enabled && registration.currency && (
+              <p className="mt-1 text-xs text-blue-200 uppercase tracking-wider">
+                Registration fee
+              </p>
+            )}
+          </div>
           {registration.includes.length > 0 && (
             <ul className="mt-4 space-y-2 text-sm text-blue-100">
               {registration.includes.map((item, index) => (
@@ -510,24 +556,35 @@ function RegistrationCard({
           <p className="rounded-xl bg-white/10 px-4 py-3 text-sm font-bold">
             This event has been cancelled.
           </p>
-        ) : registrationOpen && registration?.registrationUrl ? (
-          <a
-            href={registration.registrationUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black text-[#0055b8] transition hover:bg-blue-50"
-          >
-            Register now
-            <ArrowRight size={16} />
-          </a>
         ) : registrationOpen ? (
-          <Link
-            href="/contact"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black text-[#0055b8] transition hover:bg-blue-50"
-          >
-            Contact to register
-            <ArrowRight size={16} />
-          </Link>
+          registration?.registrationUrl ? (
+            <>
+              <a
+                href={registration.registrationUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/20"
+              >
+                External registration
+                <ExternalLink size={16} />
+              </a>
+              <Link
+                href={`/events/${event.id}/register`}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black text-[#0055b8] transition hover:bg-blue-50"
+              >
+                Register now
+                <ArrowRight size={16} />
+              </Link>
+            </>
+          ) : (
+            <Link
+              href={`/events/${event.id}/register`}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black text-[#0055b8] transition hover:bg-blue-50"
+            >
+              Register now
+              <ArrowRight size={16} />
+            </Link>
+          )
         ) : (
           <Link
             href="/contact"
@@ -571,7 +628,7 @@ export default function EventDetailPage() {
 
       const normalized = eventFromData(snapshot.data(), snapshot.id);
 
-      if (!isPubliclyVisible(normalized)) return { type: "private" };
+      if (!isPromotableEvent(normalized)) return { type: "private" };
 
       return { type: "ready", event: normalized };
     } catch (error) {
@@ -622,6 +679,7 @@ export default function EventDetailPage() {
   }, [event, now]);
 
   const cover = orderedImages[0];
+  const pricingSummary = event ? getEventPricingSummary(event) : null;
   const isCancelled = event?.status === "cancelled";
   const isCompleted = event?.status === "completed";
   const currentState: LoadState = id ? loadState : "missing";
@@ -1003,7 +1061,18 @@ export default function EventDetailPage() {
                   )}
                 </Fact>
                 <Fact icon={Ticket} label="Fee">
-                  {formatFee(event.registration)}
+                  {pricingSummary ? (
+                    <>
+                      {formatPrice(pricingSummary.amount, pricingSummary.currency)}
+                      {pricingSummary.enabled && (
+                        <span className="ml-2 text-xs font-bold text-blue-200 uppercase tracking-wider">
+                          {categoryLabel(pricingSummary.category)}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    formatPrice(0)
+                  )}
                 </Fact>
                 {event.registration?.deadline && (
                   <Fact icon={Clock} label="Registration deadline">

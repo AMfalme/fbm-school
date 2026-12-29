@@ -31,11 +31,13 @@ import type {
   Event,
   EventContact,
   EventImage,
+  EventPricing,
   EventRegistration,
   EventStatus,
   EventTheme,
   EventVideo,
 } from "../../lib/events";
+import type { PricingCategory } from "../../lib/pricing";
 
 const DEFAULT_TIMEZONE = "Africa/Nairobi";
 const DEFAULT_CURRENCY = "KES";
@@ -77,6 +79,16 @@ interface EventFormState {
   theme: EventTheme;
   registrationEnabled: boolean;
   registration: EventFormRegistration;
+  pricingEnabled: boolean;
+  pricingDefaultCategory: PricingCategory;
+  pricingLocalPrice: string;
+  pricingLocalCurrency: string;
+  pricingLocalCountries: string;
+  pricingLocalAllCountries: boolean;
+  pricingInternationalPrice: string;
+  pricingInternationalCurrency: string;
+  pricingInternationalCountries: string;
+  pricingInternationalAllCountries: boolean;
   activities: string[];
   competitions: string[];
   speakers: string[];
@@ -293,6 +305,16 @@ const createEmptyForm = (): EventFormState => ({
     registrationUrl: "",
     deadline: "",
   },
+  pricingEnabled: false,
+  pricingDefaultCategory: "local",
+  pricingLocalPrice: "",
+  pricingLocalCurrency: DEFAULT_CURRENCY,
+  pricingLocalCountries: "KE",
+  pricingLocalAllCountries: false,
+  pricingInternationalPrice: "",
+  pricingInternationalCurrency: "USD",
+  pricingInternationalCountries: "ALL",
+  pricingInternationalAllCountries: true,
   activities: [],
   competitions: [],
   speakers: [],
@@ -331,6 +353,38 @@ const eventToForm = (event: Event): EventFormState => ({
     registrationUrl: event.registration?.registrationUrl ?? "",
     deadline: toDateInputValue(event.registration?.deadline, event.timezone),
   },
+  pricingEnabled: Boolean(
+    event.registration?.pricing?.enabled ?? false,
+  ),
+  pricingDefaultCategory:
+    event.registration?.pricing?.defaultCategory === "international"
+      ? "international"
+      : "local",
+  pricingLocalPrice: String(
+    event.registration?.pricing?.tiers?.local?.price ?? "",
+  ),
+  pricingLocalCurrency:
+    event.registration?.pricing?.tiers?.local?.currency ?? DEFAULT_CURRENCY,
+  pricingLocalCountries:
+    event.registration?.pricing?.tiers?.local?.scope?.kind === "eligible"
+      ? event.registration.pricing.tiers.local.scope.entries.join(", ")
+      : "",
+  pricingLocalAllCountries:
+    event.registration?.pricing?.tiers?.local?.scope?.kind === "all",
+  pricingInternationalPrice: String(
+    event.registration?.pricing?.tiers?.international?.price ?? "",
+  ),
+  pricingInternationalCurrency:
+    event.registration?.pricing?.tiers?.international?.currency ?? "USD",
+  pricingInternationalCountries:
+    event.registration?.pricing?.tiers?.international?.scope?.kind ===
+    "eligible"
+      ? event.registration.pricing.tiers.international.scope.entries.join(
+          ", ",
+        )
+      : "",
+  pricingInternationalAllCountries:
+    event.registration?.pricing?.tiers?.international?.scope?.kind === "all",
   activities: [...event.activities],
   competitions: [...event.competitions],
   speakers: [...event.speakers],
@@ -415,6 +469,7 @@ const buildVideos = (videos: EventVideo[]): EventVideo[] =>
       url: video.url.trim(),
       ...(isNonEmpty(video.thumbnail) ? { thumbnail: video.thumbnail?.trim() } : {}),
       provider: video.provider,
+      ...(video.source ? { source: video.source } : {}),
       order: Number.isFinite(video.order) ? video.order : 0,
     }))
     .sort((a, b) => a.order - b.order);
@@ -444,7 +499,20 @@ const buildTheme = (theme: EventTheme): EventTheme | undefined => {
   };
 };
 
-const buildRegistration = (registration: EventFormRegistration, timezone: string): EventRegistration => {
+const buildRegistration = (
+  registration: EventFormRegistration,
+  timezone: string,
+  pricingEnabled: boolean,
+  pricingDefaultCategory: PricingCategory,
+  pricingLocalPrice: string,
+  pricingLocalCurrency: string,
+  pricingLocalCountries: string,
+  pricingLocalAllCountries: boolean,
+  pricingInternationalPrice: string,
+  pricingInternationalCurrency: string,
+  pricingInternationalCountries: string,
+  pricingInternationalAllCountries: boolean,
+): EventRegistration => {
   const built: EventRegistration = {
     fee: Number(registration.fee),
     currency: registration.currency.trim() || DEFAULT_CURRENCY,
@@ -457,6 +525,42 @@ const buildRegistration = (registration: EventFormRegistration, timezone: string
     const deadline = toTimestamp(registration.deadline, "", timezone);
     if (deadline) built.deadline = deadline;
   }
+
+  if (pricingEnabled) {
+    built.pricing = {
+      enabled: true,
+      defaultCategory: pricingDefaultCategory,
+      tiers: {
+        local: {
+          price: Number(pricingLocalPrice) || 0,
+          currency: pricingLocalCurrency.trim() || DEFAULT_CURRENCY,
+          scope: pricingLocalAllCountries
+            ? { kind: "all" as const }
+            : {
+                kind: "eligible" as const,
+                entries: pricingLocalCountries
+                  .split(",")
+                  .map((c) => c.trim().toUpperCase())
+                  .filter(Boolean),
+              },
+        },
+        international: {
+          price: Number(pricingInternationalPrice) || 0,
+          currency: pricingInternationalCurrency.trim() || "USD",
+          scope: pricingInternationalAllCountries
+            ? { kind: "all" as const }
+            : {
+                kind: "eligible" as const,
+                entries: pricingInternationalCountries
+                  .split(",")
+                  .map((c) => c.trim().toUpperCase())
+                  .filter(Boolean),
+              },
+        },
+      },
+    };
+  }
+
   return built;
 };
 
@@ -469,7 +573,20 @@ const buildEventData = (
   const arrivalTimestamp = form.arrivalDate ? toTimestamp(form.arrivalDate, "", form.timezone) : null;
   const theme = buildTheme(form.theme);
   const registration = form.registrationEnabled
-    ? buildRegistration(form.registration, form.timezone)
+    ? buildRegistration(
+        form.registration,
+        form.timezone,
+        form.pricingEnabled,
+        form.pricingDefaultCategory,
+        form.pricingLocalPrice,
+        form.pricingLocalCurrency,
+        form.pricingLocalCountries,
+        form.pricingLocalAllCountries,
+        form.pricingInternationalPrice,
+        form.pricingInternationalCurrency,
+        form.pricingInternationalCountries,
+        form.pricingInternationalAllCountries,
+      )
     : undefined;
 
   return {
@@ -548,6 +665,50 @@ const validateEventForm = (form: EventFormState): FormErrors => {
       errors[`videos.${index}`] = "Enter a valid http:// or https:// thumbnail URL.";
     }
   });
+
+  if (form.pricingEnabled) {
+    const localPrice = Number(form.pricingLocalPrice);
+    if (
+      form.pricingLocalPrice.trim() === "" ||
+      !Number.isFinite(localPrice) ||
+      localPrice < 0
+    ) {
+      errors.pricingLocalPrice = "Local price must be a valid non-negative number.";
+    }
+    if (
+      !form.pricingLocalCurrency.trim() ||
+      !/^[A-Z]{3}$/.test(form.pricingLocalCurrency.trim())
+    ) {
+      errors.pricingLocalCurrency = "Local currency must be a 3-letter code (e.g. KES).";
+    }
+    if (!form.pricingLocalAllCountries && !form.pricingLocalCountries.trim()) {
+      errors.pricingLocalCountries = "Specify at least one country or country group for local pricing.";
+    }
+
+    const intPrice = Number(form.pricingInternationalPrice);
+    if (
+      form.pricingInternationalPrice.trim() === "" ||
+      !Number.isFinite(intPrice) ||
+      intPrice < 0
+    ) {
+      errors.pricingInternationalPrice =
+        "International price must be a valid non-negative number.";
+    }
+    if (
+      !form.pricingInternationalCurrency.trim() ||
+      !/^[A-Z]{3}$/.test(form.pricingInternationalCurrency.trim())
+    ) {
+      errors.pricingInternationalCurrency =
+        "International currency must be a 3-letter code (e.g. USD).";
+    }
+    if (
+      !form.pricingInternationalAllCountries &&
+      !form.pricingInternationalCountries.trim()
+    ) {
+      errors.pricingInternationalCountries =
+        "Specify at least one country or country group for international pricing.";
+    }
+  }
 
   form.contacts.forEach((contact, index) => {
     const hasContent =
@@ -688,6 +849,7 @@ export default function AdminEventsPage() {
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingImageId, setUploadingImageId] = useState<string | null>(null);
+  const [uploadingVideoId, setUploadingVideoId] = useState<string | null>(null);
   const [formData, setFormData] = useState<EventFormState>(() => createEmptyForm());
   const [errors, setErrors] = useState<FormErrors>({});
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -751,7 +913,7 @@ export default function AdminEventsPage() {
   };
 
   const handleCloseModal = () => {
-    if (!saving && !uploadingImageId) closeModal();
+    if (!saving && !uploadingImageId && !uploadingVideoId) closeModal();
   };
 
   const handleOpenModal = (event?: Event) => {
@@ -959,11 +1121,38 @@ export default function AdminEventsPage() {
     }
   };
 
+  const handleVideoUpload = async (
+    index: number,
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const videoId = formData.videos[index]?.id ?? null;
+    setUploadingVideoId(videoId);
+    try {
+      const url = await uploadFileToCloudinary(file, "fbm-events");
+      if (!url) {
+        setToast({ type: "error", message: "Failed to upload video. Please try again." });
+        return;
+      }
+      setFormData((prev) => {
+        const next: EventFormState = { ...prev };
+        const video = next.videos[index];
+        if (!video) return prev;
+        next.videos[index] = { ...video, url, source: "upload" };
+        return next;
+      });
+    } finally {
+      setUploadingVideoId(null);
+      event.target.value = "";
+    }
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
-    if (uploadingImageId) {
-      setToast({ type: "error", message: "Please wait for the image upload to finish before saving." });
+    if (uploadingImageId || uploadingVideoId) {
+      setToast({ type: "error", message: "Please wait for the upload to finish before saving." });
       return;
     }
 
@@ -1538,6 +1727,221 @@ export default function AdminEventsPage() {
                 </>}
               </section>
 
+              <section className="space-y-4">
+                <SectionHeading
+                  step="P"
+                  title="Location-Based Pricing"
+                  description="Configure different registration fees based on the participant's country of residence."
+                />
+                <label className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <span className="text-sm font-bold text-slate-700">Enable location-based pricing</span>
+                  <input
+                    type="checkbox"
+                    checked={formData.pricingEnabled}
+                    onChange={(event) =>
+                      setFormData((prev) => ({ ...prev, pricingEnabled: event.target.checked }))
+                    }
+                    className="h-5 w-5 rounded border-slate-300 text-[#0055b8] focus:ring-[#0055b8]"
+                  />
+                </label>
+                {formData.pricingEnabled && <>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <label className={LABEL_CLASS} htmlFor="event-pricing-default-category">
+                      Default pricing category
+                    </label>
+                    <select
+                      id="event-pricing-default-category"
+                      value={formData.pricingDefaultCategory}
+                      onChange={(event) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          pricingDefaultCategory: event.target.value as "local" | "international",
+                        }))
+                      }
+                      className={INPUT_CLASS}
+                    >
+                      <option value="local">Local (default for Kenya)</option>
+                      <option value="international">International (default for other countries)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className={LABEL_CLASS} htmlFor="event-pricing-local-countries">
+                      Local countries / groups
+                    </label>
+                    <p className="text-xs text-slate-500">
+                      Comma-separated ISO codes (e.g. KE) or group names (e.g. africa). Leave empty with "All countries" checked to cover everyone.
+                    </p>
+                    <input
+                      id="event-pricing-local-countries"
+                      type="text"
+                      value={formData.pricingLocalCountries}
+                      onChange={(event) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          pricingLocalCountries: event.target.value,
+                        }))
+                      }
+                      className={`${INPUT_CLASS} ${errors.pricingLocalCountries ? ERROR_BORDER_CLASS : ""}`}
+                      placeholder="KE"
+                    />
+                    {errors.pricingLocalCountries && (
+                      <p className={ERROR_CLASS}>{errors.pricingLocalCountries}</p>
+                    )}
+                    <label className="flex items-start gap-2 mt-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formData.pricingLocalAllCountries}
+                        onChange={(event) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            pricingLocalAllCountries: event.target.checked,
+                          }))
+                        }
+                        className="h-5 w-5 rounded border-slate-300 text-[#0055b8] focus:ring-[#0055b8] mt-0.5 shrink-0"
+                      />
+                      <span className="text-sm text-slate-600">
+                        Apply to all countries
+                      </span>
+                    </label>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <div>
+                    <label className={LABEL_CLASS} htmlFor="event-pricing-local-price">
+                      Local price *
+                    </label>
+                    <input
+                      id="event-pricing-local-price"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.pricingLocalPrice}
+                      onChange={(event) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          pricingLocalPrice: event.target.value,
+                        }))
+                      }
+                      className={`${INPUT_CLASS} ${errors.pricingLocalPrice ? ERROR_BORDER_CLASS : ""}`}
+                      placeholder="1000"
+                    />
+                    {errors.pricingLocalPrice && <p className={ERROR_CLASS}>{errors.pricingLocalPrice}</p>}
+                  </div>
+                  <div>
+                    <label className={LABEL_CLASS} htmlFor="event-pricing-local-currency">
+                      Local currency *
+                    </label>
+                    <input
+                      id="event-pricing-local-currency"
+                      type="text"
+                      value={formData.pricingLocalCurrency}
+                      onChange={(event) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          pricingLocalCurrency: event.target.value.toUpperCase(),
+                        }))
+                      }
+                      className={`${INPUT_CLASS} ${errors.pricingLocalCurrency ? ERROR_BORDER_CLASS : ""}`}
+                      placeholder="KES"
+                    />
+                    {errors.pricingLocalCurrency && <p className={ERROR_CLASS}>{errors.pricingLocalCurrency}</p>}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <label className={LABEL_CLASS} htmlFor="event-pricing-international-countries">
+                      International countries / groups
+                    </label>
+                    <p className="text-xs text-slate-500">
+                      Comma-separated ISO codes or group names. Leave empty with "All countries" checked.
+                    </p>
+                    <input
+                      id="event-pricing-international-countries"
+                      type="text"
+                      value={formData.pricingInternationalCountries}
+                      onChange={(event) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          pricingInternationalCountries: event.target.value,
+                        }))
+                      }
+                      className={`${INPUT_CLASS} ${errors.pricingInternationalCountries ? ERROR_BORDER_CLASS : ""}`}
+                      placeholder="ALL"
+                    />
+                    {errors.pricingInternationalCountries && (
+                      <p className={ERROR_CLASS}>{errors.pricingInternationalCountries}</p>
+                    )}
+                    <label className="flex items-start gap-2 mt-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formData.pricingInternationalAllCountries}
+                        onChange={(event) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            pricingInternationalAllCountries: event.target.checked,
+                          }))
+                        }
+                        className="h-5 w-5 rounded border-slate-300 text-[#0055b8] focus:ring-[#0055b8] mt-0.5 shrink-0"
+                      />
+                      <span className="text-sm text-slate-600">
+                        Apply to all countries
+                      </span>
+                    </label>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <div>
+                    <label className={LABEL_CLASS} htmlFor="event-pricing-international-price">
+                      International price *
+                    </label>
+                    <input
+                      id="event-pricing-international-price"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formData.pricingInternationalPrice}
+                      onChange={(event) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          pricingInternationalPrice: event.target.value,
+                        }))
+                      }
+                      className={`${INPUT_CLASS} ${errors.pricingInternationalPrice ? ERROR_BORDER_CLASS : ""}`}
+                      placeholder="500"
+                    />
+                    {errors.pricingInternationalPrice && <p className={ERROR_CLASS}>{errors.pricingInternationalPrice}</p>}
+                  </div>
+                  <div>
+                    <label className={LABEL_CLASS} htmlFor="event-pricing-international-currency">
+                      International currency *
+                    </label>
+                    <input
+                      id="event-pricing-international-currency"
+                      type="text"
+                      value={formData.pricingInternationalCurrency}
+                      onChange={(event) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          pricingInternationalCurrency: event.target.value.toUpperCase(),
+                        }))
+                      }
+                      className={`${INPUT_CLASS} ${errors.pricingInternationalCurrency ? ERROR_BORDER_CLASS : ""}`}
+                      placeholder="USD"
+                    />
+                    {errors.pricingInternationalCurrency && <p className={ERROR_CLASS}>{errors.pricingInternationalCurrency}</p>}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-blue-50 p-4 border border-blue-100">
+                  <p className="text-sm text-blue-700">
+                    When enabled, participants will see the fee for their country of residence.
+                    The backend validates the amount server-side before creating a payment request.
+                    Existing registrations keep their original price even if you change pricing later.
+                  </p>
+                </div>
+                </>}
+              </section>
+
               <section className="space-y-6">
                 <SectionHeading
                   step="E"
@@ -1882,6 +2286,17 @@ export default function AdminEventsPage() {
                             {errors[`videos.${index}`] && (
                               <p className={ERROR_CLASS}>{errors[`videos.${index}`]}</p>
                             )}
+                            <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50">
+                              <Video size={14} />
+                              {uploadingVideoId === video.id ? "Uploading..." : "Upload video file"}
+                              <input
+                                type="file"
+                                accept="video/mp4,video/webm,video/ogg,video/quicktime"
+                                className="hidden"
+                                onChange={(event) => handleVideoUpload(index, event)}
+                                disabled={saving || uploadingVideoId === video.id}
+                              />
+                            </label>
                           </div>
                           <div>
                             <label
