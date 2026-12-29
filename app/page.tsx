@@ -61,6 +61,121 @@ export default function Home() {
           </div>
         </section>
 
+        {/* ================= FEATURED UPCOMING EVENT ================= */}
+        <section
+          aria-labelledby="featured-event-heading"
+          className="relative overflow-hidden rounded-[36px] border border-[#FFD966]/50 bg-gradient-to-br from-[#fff9e9] via-white to-[#eef5ff] p-6 sm:p-10 lg:p-12"
+        >
+          <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[#FFD966]/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-blue-100/70 blur-3xl" />
+
+          <div className="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <div className="space-y-5 lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#e8d18c] bg-white/80 px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-[#8a6500]">
+                <span className="h-2 w-2 rounded-full bg-[#d6a400]" />
+                Featured Event
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-sm font-bold uppercase tracking-[0.18em] text-[#0055b8]">
+                  Freedom Baptist Mission
+                </p>
+                <h2
+                  id="featured-event-heading"
+                  className="text-3xl font-black leading-tight tracking-tight text-slate-950 sm:text-4xl"
+                >
+                  Youth Conference
+                </h2>
+                <p className="max-w-2xl text-base font-semibold leading-relaxed text-[#0055b8] sm:text-lg">
+                  “Thy Word have I hid in mine heart, that I might not sin
+                  against thee.” — Psalm 119:11
+                </p>
+              </div>
+
+              <p className="max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">
+                Join us for Bible teaching, worship, prayer, counselling and
+                fellowship, with special guest speakers and engaging youth
+                activities and competitions. Come ready to grow in God’s Word,
+                build friendships and strengthen your faith.
+              </p>
+
+              <div className="flex flex-wrap gap-3 text-sm">
+                <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/85 px-4 py-2.5 font-semibold text-slate-700">
+                  <span aria-hidden="true">🎟️</span>
+                  Registration: KSh 1,000
+                </span>
+                <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/85 px-4 py-2.5 font-semibold text-slate-700">
+                  <span aria-hidden="true">🍽️</span>
+                  Meals & accommodation included
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+                <a
+                  href="/events"
+                  className="inline-flex h-12 items-center justify-center rounded-xl bg-[#0055b8] px-6 text-sm font-bold text-white shadow-lg shadow-blue-900/10 transition hover:-translate-y-0.5 hover:bg-[#003d7a]"
+                >
+                  View Event Details
+                  <span aria-hidden="true" className="ml-2 text-lg">→</span>
+                </a>
+                <a
+                  href="/events"
+                  className="inline-flex h-12 items-center justify-center rounded-xl border border-slate-200 bg-white/90 px-6 text-sm font-bold text-slate-700 transition hover:bg-white"
+                >
+                  Registration Information
+                </a>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5">
+              <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#003d7a] via-[#0055b8] to-[#087a55] p-7 text-white shadow-[0_24px_60px_-24px_rgba(0,61,122,0.55)] sm:p-9">
+                <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full border-[24px] border-white/10" />
+                <div className="absolute -bottom-16 -left-12 h-48 w-48 rounded-full border-[30px] border-white/10" />
+
+                <div className="relative space-y-7">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#FFD966]">
+                      The Conference Theme
+                    </span>
+                    <span aria-hidden="true" className="text-3xl">📖</span>
+                  </div>
+
+                  <blockquote className="text-2xl font-black leading-snug tracking-tight sm:text-3xl">
+                    “Thy Word have I hid in mine heart”
+                  </blockquote>
+
+                  <div className="h-px bg-white/20" />
+
+                  <div className="space-y-3">
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-100">
+                      A time for
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        "Bible Teaching",
+                        "Worship & Prayer",
+                        "Fellowship",
+                        "Youth Competitions",
+                      ].map((item) => (
+                        <span
+                          key={item}
+                          className="rounded-full border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white"
+                        >
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <p className="text-sm font-medium text-blue-100">
+                    Psalm 119:11
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ================= HIGH-COMPETITION METRICS ================= */}
         <section className="bg-gradient-to-br from-[#003d7a] to-[#0055b8] rounded-[40px] text-white p-8 sm:p-12 shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 right-0 w-96 h-96 bg-white/5 rounded-full blur-3xl -mr-20 -mt-20"></div>
