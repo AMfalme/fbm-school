@@ -1,31 +1,13 @@
 import { NextResponse } from "next/server";
-import {
-  collection,
-  doc,
-  getDoc,
-  setDoc,
-  serverTimestamp,
-} from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp, collection } from "firebase/firestore";
 import { db } from "@/app/lib/firebase";
-import {
-  eventFromData,
-  isPromotableEvent,
-} from "@/app/lib/events";
+import { eventFromData, isPromotableEvent } from "@/app/lib/events";
 import { detectCountry } from "@/app/lib/geo";
 import { resolveEventPricing } from "@/app/lib/pricing";
-import {
-  initializePaystackTransaction,
-} from "@/app/lib/paystack";
+import { sendEventRegistrationEmail } from "@/app/lib/email";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-const REGISTRATION_STATUS: Record<string, string> = {
-  pending_payment: "pending_payment",
-  paid: "paid",
-  failed: "failed",
-  cancelled: "cancelled",
-};
 
 export async function POST(
   request: Request,
@@ -97,7 +79,6 @@ export async function POST(
     }
 
     const registrationId = doc(collection(db, "registrations")).id;
-    const reference = registrationId;
 
     const registrationDoc = {
       eventId: event.id,
@@ -116,89 +97,40 @@ export async function POST(
       amount: pricing.amount,
       currency: pricing.currency,
       pricingCategory: pricing.category,
-      pricingSnapshot: {
-        enabled: pricing.pricingEnabled,
-        category: pricing.category,
-        tier: pricing.tier,
-        countryScope: pricing.countryScope,
-      },
-      status: REGISTRATION_STATUS.pending_payment,
-      paystackReference: reference,
-      authorizationUrl: null,
-      accessCode: null,
-      paidAt: null,
+      status: "registered",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
 
     await setDoc(doc(db, "registrations", registrationId), registrationDoc);
 
-    const baseUrl =
-      process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-    const callbackUrl = `${baseUrl}/events/${event.id}/register?reference=${reference}&status=returned`;
-
-    let payment;
-    try {
-      payment = await initializePaystackTransaction({
-        email: email.trim(),
-        amount: pricing.amount,
-        currency: pricing.currency,
-        reference,
-        callbackUrl,
-        metadata: {
-          type: "event_registration",
-          registrationId,
-          eventId: event.id,
-          eventTitle: event.title,
-          participantName: name.trim(),
-          participantEmail: email.trim(),
-          country: finalCountry,
-          countrySource: source,
-          pricingCategory: pricing.category,
-          amount: pricing.amount,
-          currency: pricing.currency,
-        },
-      });
-    } catch (paystackError: any) {
-      await setDoc(doc(db, "registrations", registrationId), {
-        status: REGISTRATION_STATUS.failed,
-        updatedAt: serverTimestamp(),
-        paymentError: paystackError?.message || "Failed to initialize payment.",
-      }, { merge: true });
-      return NextResponse.json(
-        { error: paystackError?.message || "Failed to initialize payment." },
-        { status: 502 },
-      );
-    }
-
-    await setDoc(
-      doc(db, "registrations", registrationId),
-      {
-        authorizationUrl: payment.authorizationUrl,
-        accessCode: payment.accessCode,
-        paystackReference: payment.reference,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    // Send confirmation email (non-blocking on failure)
+    sendEventRegistrationEmail({
+      participantName: name.trim(),
+      participantEmail: email.trim(),
+      eventTitle: event.title,
+      country: finalCountry ?? "",
+      countryName: pricing.countryName,
+      amount: pricing.amount,
+      currency: pricing.currency,
+    }).catch((err) => {
+      console.error("Email delivery failed for registration", registrationId, err);
+    });
 
     return NextResponse.json({
       ok: true,
       registrationId,
-      reference: payment.reference,
-      authorizationUrl: payment.authorizationUrl,
-      accessCode: payment.accessCode,
       amount: pricing.amount,
       currency: pricing.currency,
       category: pricing.category,
       country: pricing.country,
       countryName: pricing.countryName,
-      callbackUrl,
+      eventTitle: event.title,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error creating event registration:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to create registration." },
+      { error: error instanceof Error ? error.message : "Failed to create registration." },
       { status: 500 },
     );
   }

@@ -122,154 +122,19 @@ export const resolveEventPricing = (
   country: string | null | undefined,
 ): PricingResolution => {
   const normalizedCountry = normalizeCountryCode(country);
+  const isKenya = normalizedCountry === "KE";
 
-  const defaultResult = (category: PricingResolutionCategory): PricingResolution => ({
-    ok: false,
-    category,
-    amount: 0,
-    currency: "",
+  return {
+    ok: true,
+    category: isKenya ? "local" : "international",
+    amount: isKenya ? 1000 : 500,
+    currency: isKenya ? "KES" : "USD",
+    tier: undefined,
     pricingEnabled: false,
     country: normalizedCountry,
     countryName: getCountryName(normalizedCountry),
-    countryScope: { kind: "eligible", entries: [] },
-    error: "Pricing not configured for this event.",
-  });
-
-  const registration =
-    event && typeof event === "object" ? (event as { registration?: unknown }).registration : undefined;
-  if (!registration || typeof registration !== "object") {
-    return defaultResult("standard");
-  }
-
-  const reg = registration as {
-    fee?: unknown;
-    currency?: unknown;
-    pricing?: { enabled?: unknown } | null;
+    countryScope: { kind: "all" },
   };
-  const fee =
-    typeof reg.fee === "number" && Number.isFinite(reg.fee) ? reg.fee : Number(reg.fee) || 0;
-  const fallbackCurrency =
-    typeof reg.currency === "string" && reg.currency.trim()
-      ? reg.currency.trim()
-      : "KES";
-
-  if (!reg.pricing || typeof reg.pricing !== "object") {
-    return {
-      ok: true,
-      category: "standard",
-      amount: fee,
-      currency: fallbackCurrency,
-      tier: undefined,
-      pricingEnabled: false,
-      country: normalizedCountry,
-      countryName: getCountryName(normalizedCountry),
-      countryScope: { kind: "eligible", entries: [] },
-    };
-  }
-
-  const pricing = reg.pricing as {
-    enabled?: unknown;
-    defaultCategory?: PricingResolutionCategory | string;
-    tiers?: { local?: unknown; international?: unknown };
-  };
-  if (!pricing.enabled) {
-    return {
-      ok: true,
-      category: "standard",
-      amount: fee,
-      currency: fallbackCurrency,
-      tier: undefined,
-      pricingEnabled: false,
-      country: normalizedCountry,
-      countryName: getCountryName(normalizedCountry),
-      countryScope: { kind: "eligible", entries: [] },
-    };
-  }
-
-  const tiers = pricing.tiers;
-  if (!tiers || typeof tiers !== "object") {
-    return {
-      ...defaultResult(
-        (pricing.defaultCategory ?? "local") as PricingResolutionCategory,
-      ),
-      amount: fee,
-      currency: fallbackCurrency,
-    };
-  }
-
-  const selectTier = (category: PricingCategory): PricingResolution => {
-    const tier =
-      category === "local" ? tiers.local : tiers.international;
-    const normalizedTier = tier as PricingTier | undefined;
-    if (
-      !normalizedTier ||
-      !Number.isFinite(normalizedTier.price) ||
-      normalizedTier.price < 0 ||
-      !normalizedTier.currency
-    ) {
-      return {
-        ok: false,
-        category,
-        amount: 0,
-        currency: normalizedTier?.currency ?? fallbackCurrency,
-        pricingEnabled: true,
-        country: normalizedCountry,
-        countryName: getCountryName(normalizedCountry),
-        countryScope: normalizedTier?.scope ?? { kind: "eligible", entries: [] },
-        error: `${categoryLabel(category)} pricing is not configured.`,
-      };
-    }
-    return {
-      ok: true,
-      category,
-      amount: normalizedTier.price,
-      currency: normalizedTier.currency,
-      tier: normalizedTier,
-      pricingEnabled: true,
-      country: normalizedCountry,
-      countryName: getCountryName(normalizedCountry),
-      countryScope: normalizedTier.scope ?? { kind: "eligible", entries: [] },
-    };
-  };
-
-  const defaultCategory =
-    typeof pricing.defaultCategory === "string" &&
-    (pricing.defaultCategory === "local" || pricing.defaultCategory === "international")
-      ? pricing.defaultCategory
-      : "local";
-
-  if (normalizedCountry) {
-    if (countryMatchesScope(normalizedCountry, tiers.local as PricingTier | undefined)) {
-      return selectTier("local");
-    }
-    if (
-      countryMatchesScope(
-        normalizedCountry,
-        tiers.international as PricingTier | undefined,
-      )
-    ) {
-      return selectTier("international");
-    }
-
-    const selectedTier =
-      tiers[defaultCategory === "local" ? "local" : "international"] as
-        | PricingTier
-        | undefined;
-    return {
-      ok: false,
-      category: defaultCategory,
-      amount: 0,
-      currency: selectedTier?.currency ?? fallbackCurrency,
-      pricingEnabled: true,
-      country: normalizedCountry,
-      countryName: getCountryName(normalizedCountry),
-      countryScope: selectedTier?.scope ?? { kind: "eligible", entries: [] },
-      error:
-        "Your country of residence is not eligible for any pricing tier on this event. Contact us before registering.",
-    };
-  }
-
-  return selectTier(defaultCategory);
 };
 
 export interface BuildPricingInput {

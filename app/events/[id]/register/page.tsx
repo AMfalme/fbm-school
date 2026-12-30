@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
   Check,
   ChevronLeft,
-  ExternalLink,
 } from "lucide-react";
 import Navbar from "../../../components/Navbar";
 import Footer from "../../../components/Footer";
@@ -22,16 +21,8 @@ const ERROR_CLASS = "mt-1 text-xs font-medium text-red-600";
 export default function EventRegistrationPage() {
   const params = useParams<{ id: string }>();
   const { id } = params;
-  const searchParams = useSearchParams();
-  const returnReference = searchParams.get("reference");
 
-  const hasReturnReference = typeof window !== "undefined" && Boolean(returnReference);
-
-  const [step, setStep] = useState<Step>(hasReturnReference ? "success" : "details");
-  const [returning, setReturning] = useState(hasReturnReference);
-  const [submittedReference, setSubmittedReference] = useState<string | null>(
-    hasReturnReference ? returnReference : null,
-  );
+  const [step, setStep] = useState<Step>("details");
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
   const [name, setName] = useState("");
@@ -55,14 +46,13 @@ export default function EventRegistrationPage() {
   const suggestedCountryName = pricing?.countryName ?? null;
   const [registrationOpen, setRegistrationOpen] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [paymentData, setPaymentData] = useState<{
+  const [registrationResult, setRegistrationResult] = useState<{
     amount: number;
     currency: string;
     category: string;
     country: string | null;
     countryName: string | null;
-    registrationId: string | null;
-    authorizationUrl: string | null;
+    eventTitle: string;
   } | null>(null);
 
   const eventId = id;
@@ -76,7 +66,17 @@ export default function EventRegistrationPage() {
       const response = await fetch(url, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) {
-        setPricing(null);
+        setPricing({
+          ok: false,
+          category: "standard",
+          amount: 0,
+          currency: "KES",
+          pricingEnabled: false,
+          country: data.country ?? null,
+          countryName: data.countryName ?? null,
+          error: data.error || "Failed to load pricing.",
+        });
+        setRegistrationOpen(Boolean(data.registrationOpen));
         return;
       }
       setPricing({
@@ -92,7 +92,16 @@ export default function EventRegistrationPage() {
       setRegistrationOpen(Boolean(data.registrationOpen));
     } catch (error) {
       console.error("Error fetching pricing:", error);
-      setPricing(null);
+      setPricing({
+        ok: false,
+        category: "standard",
+        amount: 0,
+        currency: "KES",
+        pricingEnabled: false,
+        country: null,
+        countryName: null,
+        error: "Unable to reach pricing service. Please try again.",
+      });
     }
   }, [eventId]);
 
@@ -107,6 +116,7 @@ export default function EventRegistrationPage() {
   }, [eventId, fetchQuote]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadInitial();
   }, [eventId, loadInitial]);
 
@@ -190,16 +200,15 @@ export default function EventRegistrationPage() {
         throw new Error(data.error || "Failed to create registration. Please try again.");
       }
 
-      setPaymentData({
+      setRegistrationResult({
         amount: data.amount,
         currency: data.currency,
         category: data.category,
         country: data.country,
         countryName: data.countryName,
-        registrationId: data.registrationId,
-        authorizationUrl: data.authorizationUrl,
+        eventTitle: data.eventTitle,
       });
-      setStep("payment");
+      setStep("success");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to create registration. Please try again.";
       setPaymentError(message);
@@ -207,47 +216,6 @@ export default function EventRegistrationPage() {
       setSaving(false);
     }
   };
-
-  const openPayment = () => {
-    if (!paymentData?.authorizationUrl) return;
-    window.location.href = paymentData.authorizationUrl;
-  };
-
-  useEffect(() => {
-    if (!returnReference || !returning) return;
-    (async () => {
-      try {
-        const response = await fetch(
-          `/api/paystack/verify/${encodeURIComponent(returnReference)}`,
-          { cache: "no-store" },
-        );
-        const data = await response.json();
-        if (!response.ok || data.status !== "success") {
-          setStep("error");
-          setPaymentError(
-            "Payment could not be verified. Please contact us if you were charged.",
-          );
-          return;
-        }
-        setSubmittedReference(returnReference);
-        setPaymentData((prev) => ({
-          ...(prev ?? ({} as { amount: number; currency: string; category: string; country: string | null; countryName: string | null; registrationId: string | null; authorizationUrl: string | null })),
-          amount: Number(data.amount) || 0,
-          currency: data.currency || "KES",
-          category: (prev?.category ?? "") as string,
-        }));
-        setStep("success");
-      } catch (error) {
-        console.error("Error verifying payment:", error);
-        setStep("error");
-        setPaymentError(
-          "Payment verification failed. Please contact us if you were charged.",
-        );
-      } finally {
-        setReturning(false);
-      }
-    })();
-  }, [returnReference, returning]);
 
   if (!eventId) {
     return (
@@ -288,25 +256,39 @@ export default function EventRegistrationPage() {
               Thank you for registering. Your payment has been verified and your
               spot is reserved.
             </p>
-            {paymentData && (
-              <div className="mt-6 rounded-xl bg-white p-5 ring-1 ring-slate-100 text-left">
-                <p className="text-sm font-medium text-slate-500">Reference</p>
-                <p className="mt-1 text-sm font-bold text-slate-900 break-all">
-                  {submittedReference}
-                </p>
-                <p className="mt-3 text-sm font-medium text-slate-500">Amount</p>
-                <p className="mt-1 text-sm font-bold text-slate-900">
-                  {formatPrice(paymentData.amount, paymentData.currency)}
-                </p>
-              </div>
-            )}
-            <Link
-              href="/events"
-              className="mt-8 inline-flex items-center gap-2 rounded-xl bg-[#0055b8] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#003d7a]"
-            >
-              Browse all events
-              <ArrowRight size={16} />
-            </Link>
+          {registrationResult && (
+            <div className="mt-6 rounded-xl bg-white p-5 ring-1 ring-slate-100 text-left">
+              <p className="text-sm font-medium text-slate-500">Event</p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                {registrationResult.eventTitle}
+              </p>
+              <p className="mt-3 text-sm font-medium text-slate-500">Registration Fee</p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                {formatPrice(registrationResult.amount, registrationResult.currency)}
+              </p>
+              <p className="mt-3 text-sm font-medium text-slate-500">Country</p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                {registrationResult.countryName || registrationResult.country}
+              </p>
+            </div>
+          )}
+          <p className="mt-4 text-sm text-slate-600">
+            Payment instructions have also been sent to your email. Please proceed
+            to payment to complete your registration.
+          </p>
+          <a
+            href="/support-us"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#16a34a] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-700"
+          >
+            Proceed to Payment
+            <ArrowRight size={16} />
+          </a>
+          <Link
+            href="/events"
+            className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#0055b8] hover:underline"
+          >
+            Browse all events
+          </Link>
           </div>
         </main>
         <Footer />
@@ -532,39 +514,6 @@ export default function EventRegistrationPage() {
           </form>
         </article>
 
-        {paymentData && step === "payment" && (
-          <article className="mt-8 rounded-3xl bg-[#003d7a] p-6 text-white shadow-xl sm:p-10">
-            <h2 className="text-2xl font-black sm:text-3xl">Complete your payment</h2>
-            <p className="mt-2 text-blue-100">
-              You will be redirected to Paystack to pay securely with card, bank
-              transfer, or mobile money.
-            </p>
-            <div className="mt-6 rounded-xl bg-white/10 p-5 ring-1 ring-white/10">
-              <p className="text-sm font-medium text-blue-100">Amount</p>
-              <p className="mt-1 text-3xl font-black">
-                {formatPrice(paymentData.amount, paymentData.currency)}
-              </p>
-              {paymentData.countryName && (
-                <p className="mt-1 text-xs text-blue-200">
-                  Category: {paymentData.category} &middot; {paymentData.countryName}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={openPayment}
-              disabled={!paymentData.authorizationUrl}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-6 py-4 text-sm font-black text-[#0055b8] transition-colors hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Pay now with Paystack
-              <ExternalLink size={18} />
-            </button>
-            <p className="mt-4 text-xs text-blue-200">
-              Your registration amount is locked. Changing your country after
-              starting payment will require a new registration.
-            </p>
-          </article>
-        )}
       </main>
       <Footer />
     </div>
